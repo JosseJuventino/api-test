@@ -1,179 +1,151 @@
-// src/buttons/buttons.service.ts
-import { Injectable } from '@nestjs/common';
-import { DatabaseService } from '../database/database.service';
-
-export interface Button {
-  buttonID: number;
-  buttonMask: string;
-  buttonName: string;
-  maskCategory: string;
-  position: number;
-  enabledDays: string;
-  untilDate: Date;
-  specificDate: Date;
-  fromDate: Date;
-  isEnabled: number;
-  userCreate: number;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface ButtonWithDetails extends Button {
-  subchannels?: Array<{
-    maskSubChannel: string;
-    price: number;
-    points: number;
-    isEnabled: number;
-  }>;
-  products?: Array<{
-    maskProduct: string;
-    quantity: number;
-    screen: number;
-  }>;
-}
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Button, ButtonSubChannel, ButtonProduct } from './entities';
+import {
+  ButtonResponseDto,
+  ButtonWithDetailsDto,
+  SubChannelDto,
+  ProductDto,
+} from './dto/button-response.dto';
 
 @Injectable()
 export class ButtonsService {
-  constructor(private readonly databaseService: DatabaseService) {}
+  private readonly logger = new Logger(ButtonsService.name);
 
-  async findAll(): Promise<Button[]> {
+  constructor(
+    @InjectRepository(Button)
+    private readonly buttonRepository: Repository<Button>,
+    @InjectRepository(ButtonSubChannel)
+    private readonly buttonSubChannelRepository: Repository<ButtonSubChannel>,
+    @InjectRepository(ButtonProduct)
+    private readonly buttonProductRepository: Repository<ButtonProduct>,
+  ) {}
+
+  async findAll(): Promise<ButtonResponseDto[]> {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const pool = this.databaseService.getPool();
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-      const result = await pool.request().query<Button>(`
-        -- Created by GitHub Copilot in VSCode MSSQL - review carefully before executing
-        SELECT 
-          buttonID,
-          buttonMask,
-          buttonName,
-          maskCategory,
-          position,
-          enabledDays,
-          untilDate,
-          specificDate,
-          fromDate,
-          isEnabled,
-          userCreate,
-          createdAt,
-          updatedAt
-        FROM dbo.buttons
-        ORDER BY position, buttonName
-      `);
+      const buttons = await this.buttonRepository.find({
+        order: {
+          position: 'ASC',
+          buttonName: 'ASC',
+        },
+      });
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-      return result.recordset as Button[];
+      return buttons;
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
-      throw new Error(`Error al obtener botones: ${errorMessage}`);
+      this.logger.error('Error al obtener botones', error);
+      throw new Error(
+        `Error al obtener botones: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     }
   }
 
-  async findAllWithDetails(): Promise<ButtonWithDetails[]> {
+  async findAllWithDetails(): Promise<ButtonWithDetailsDto[]> {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const pool = this.databaseService.getPool();
-      
-      const buttonsResult = await pool.request().query<Button>(`
-        SELECT 
-          buttonID,
-          buttonMask,
-          buttonName,
-          maskCategory,
-          position,
-          enabledDays,
-          untilDate,
-          specificDate,
-          fromDate,
-          isEnabled,
-          userCreate,
-          createdAt,
-          updatedAt
-        FROM dbo.buttons
-        ORDER BY position, buttonName
-      `);
-
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-      const buttons = buttonsResult.recordset as Button[];
-
-      // Paso 2: Obtener todos los subchannels
-      interface SubchannelRow {
-        buttonMask: string;
-        maskSubChannel: string;
-        price: number;
-        points: number;
-        isEnabled: number;
-      }
-
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-      const subchannelsResult = await pool.request().query<SubchannelRow>(`
-        -- Created by GitHub Copilot in VSCode MSSQL - review carefully before executing
-        SELECT 
-          buttonMask,
-          maskSubChannel,
-          price,
-          points,
-          isEnabled
-        FROM dbo.ButtonXSubChannel
-      `);
-
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-      const subchannels = subchannelsResult.recordset as SubchannelRow[];
-
-      // Paso 3: Obtener todos los productos
-      interface ProductRow {
-        buttonMask: string;
-        maskProduct: string;
-        quantity: number;
-        screen: number;
-      }
-
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-      const productsResult = await pool.request().query<ProductRow>(`
-        -- Created by GitHub Copilot in VSCode MSSQL - review carefully before executing
-        SELECT 
-          buttonMask,
-          maskProduct,
-          quantity,
-          screen
-        FROM dbo.buttonProducts
-      `);
-
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-      const products = productsResult.recordset as ProductRow[];
-
-      // Paso 4: Combinar todo
-      const buttonsWithDetails: ButtonWithDetails[] = buttons.map((button) => {
-        const buttonSubchannels = subchannels
-          .filter((sc) => sc.buttonMask === button.buttonMask)
-          .map((sc) => ({
-            maskSubChannel: sc.maskSubChannel,
-            price: sc.price,
-            points: sc.points,
-            isEnabled: sc.isEnabled,
-          }));
-
-        const buttonProducts = products
-          .filter((p) => p.buttonMask === button.buttonMask)
-          .map((p) => ({
-            maskProduct: p.maskProduct,
-            quantity: p.quantity,
-            screen: p.screen,
-          }));
-
-        return {
-          ...button,
-          subchannels: buttonSubchannels,
-          products: buttonProducts,
-        };
+      // Obtener todos los botones
+      const buttons = await this.buttonRepository.find({
+        order: {
+          position: 'ASC',
+          buttonName: 'ASC',
+        },
       });
+
+      // Obtener todos los subchannels y productos en paralelo
+      const [allSubchannels, allProducts] = await Promise.all([
+        this.buttonSubChannelRepository.find(),
+        this.buttonProductRepository.find(),
+      ]);
+
+      // Mapear y combinar los datos
+      const buttonsWithDetails: ButtonWithDetailsDto[] = buttons.map(
+        (button) => {
+          const subchannels: SubChannelDto[] = allSubchannels
+            .filter((sc) => sc.buttonMask === button.buttonMask)
+            .map((sc) => ({
+              maskSubChannel: sc.maskSubChannel,
+              price: sc.price,
+              points: sc.points,
+              isEnabled: sc.isEnabled,
+            }));
+
+          const products: ProductDto[] = allProducts
+            .filter((p) => p.buttonMask === button.buttonMask)
+            .map((p) => ({
+              maskProduct: p.maskProduct,
+              quantity: p.quantity,
+              screen: p.screen,
+            }));
+
+          return {
+            ...button,
+            subchannels,
+            products,
+          };
+        },
+      );
 
       return buttonsWithDetails;
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
-      throw new Error(`Error al obtener botones con detalles: ${errorMessage}`);
+      this.logger.error('Error al obtener botones con detalles', error);
+      throw new Error(
+        `Error al obtener botones con detalles: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    }
+  }
+
+  async findOne(id: number): Promise<ButtonResponseDto | null> {
+    try {
+      const button = await this.buttonRepository.findOne({
+        where: { buttonID: id },
+      });
+
+      return button;
+    } catch (error) {
+      this.logger.error(`Error al obtener botón con ID ${id}`, error);
+      throw new Error(
+        `Error al obtener botón: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    }
+  }
+
+  async findOneWithDetails(id: number): Promise<ButtonWithDetailsDto | null> {
+    try {
+      const button = await this.buttonRepository.findOne({
+        where: { buttonID: id },
+      });
+
+      if (!button) {
+        return null;
+      }
+
+      const [subchannels, products] = await Promise.all([
+        this.buttonSubChannelRepository.find({
+          where: { buttonMask: button.buttonMask },
+        }),
+        this.buttonProductRepository.find({
+          where: { buttonMask: button.buttonMask },
+        }),
+      ]);
+
+      return {
+        ...button,
+        subchannels: subchannels.map((sc) => ({
+          maskSubChannel: sc.maskSubChannel,
+          price: sc.price,
+          points: sc.points,
+          isEnabled: sc.isEnabled,
+        })),
+        products: products.map((p) => ({
+          maskProduct: p.maskProduct,
+          quantity: p.quantity,
+          screen: p.screen,
+        })),
+      };
+    } catch (error) {
+      this.logger.error(`Error al obtener botón con detalles, ID ${id}`, error);
+      throw new Error(
+        `Error al obtener botón con detalles: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     }
   }
 }

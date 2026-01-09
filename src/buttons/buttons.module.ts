@@ -1,11 +1,13 @@
-// src/buttons/buttons.module.ts
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { ButtonsController } from './buttons.controller';
 import { ButtonsService } from './buttons.service';
-import { DatabaseService } from '../database/database.service';
+import { Button, ButtonSubChannel, ButtonProduct } from './entities';
 
 @Module({
+  imports: [TypeOrmModule.forFeature([Button, ButtonSubChannel, ButtonProduct])],
   controllers: [ButtonsController],
-  providers: [ButtonsService, DatabaseService],
+  providers: [ButtonsService],
+  exports: [ButtonsService],
 })
 export class ButtonsModule {}

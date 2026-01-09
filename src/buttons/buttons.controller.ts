@@ -1,13 +1,33 @@
-// src/buttons/buttons.controller.ts
-import { Controller, Get, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Query,
+  Param,
+  ParseIntPipe,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
 import { ButtonsService } from './buttons.service';
+import {
+  ButtonResponseDto,
+  ButtonWithDetailsDto,
+} from './dto/button-response.dto';
+
+interface ApiResponse<T> {
+  success: boolean;
+  count?: number;
+  data?: T;
+  message?: string;
+}
 
 @Controller('api/buttons')
 export class ButtonsController {
   constructor(private readonly buttonsService: ButtonsService) {}
 
   @Get()
-  async getAllButtons(@Query('details') includeDetails?: string) {
+  async getAllButtons(
+    @Query('details') includeDetails?: string,
+  ): Promise<ApiResponse<ButtonResponseDto[] | ButtonWithDetailsDto[]>> {
     try {
       const buttons =
         includeDetails === 'true'
@@ -20,13 +40,55 @@ export class ButtonsController {
         data: buttons,
       };
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
+      throw new HttpException(
+        {
+          success: false,
+          message: 'Error al obtener los botones',
+          error: error instanceof Error ? error.message : 'Unknown error',
+        },
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  @Get(':id')
+  async getButtonById(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('details') includeDetails?: string,
+  ): Promise<ApiResponse<ButtonResponseDto | ButtonWithDetailsDto>> {
+    try {
+      const button =
+        includeDetails === 'true'
+          ? await this.buttonsService.findOneWithDetails(id)
+          : await this.buttonsService.findOne(id);
+
+      if (!button) {
+        throw new HttpException(
+          {
+            success: false,
+            message: `Botón con ID ${id} no encontrado`,
+          },
+          HttpStatus.NOT_FOUND,
+        );
+      }
+
       return {
-        success: false,
-        message: 'Error al obtener los botones',
-        error: errorMessage,
+        success: true,
+        data: button,
       };
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      throw new HttpException(
+        {
+          success: false,
+          message: 'Error al obtener el botón',
+          error: error instanceof Error ? error.message : 'Unknown error',
+        },
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
     }
   }
 }
